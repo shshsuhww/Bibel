@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <title>Bibel Online</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f5f5f5;
+      color: #111;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    header {
+      background: #111;
+      color: #fff;
+      padding: 1rem 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+
+    header h1 {
+      font-size: 1.25rem;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    header span {
+      font-size: 0.85rem;
+      opacity: 0.8;
+    }
+
+    main {
+      flex: 1;
+      padding: 1.5rem;
+      max-width: 1200px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+      align-items: center;
+    }
+
+    .controls-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    label {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #555;
+    }
+
+    select, input {
+      padding: 0.5rem 0.75rem;
+      border-radius: 4px;
+      border: 1px solid #ccc;
+      min-width: 160px;
+      font-size: 0.95rem;
+      background: #fff;
+    }
+
+    .content-card {
+      background: #fff;
+      border-radius: 8px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.06);
+      padding: 1.5rem;
+      max-height: calc(100vh - 220px);
+      overflow-y: auto;
+    }
+
+    .reference-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 1rem;
+      border-bottom: 1px solid #eee;
+      padding-bottom: 0.5rem;
+    }
+
+    .reference-header h2 {
+      font-size: 1.1rem;
+      font-weight: 600;
+    }
+
+    .reference-header span {
+      font-size: 0.8rem;
+      color: #777;
+    }
+
+    .verse {
+      margin-bottom: 0.35rem;
+      line-height: 1.4;
+      font-size: 0.95rem;
+    }
+
+    .verse-number {
+      font-weight: 600;
+      margin-right: 0.4rem;
+      color: #555;
+    }
+
+    .status {
+      margin-top: 0.75rem;
+      font-size: 0.85rem;
+      color: #777;
+    }
+
+    footer {
+      padding: 0.75rem 1.5rem;
+      font-size: 0.75rem;
+      color: #777;
+      text-align: center;
+    }
+
+    @media (max-width: 768px) {
+      header {
+        padding: 1rem;
+      }
+      main {
+        padding: 1rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Bibel Explorer</h1>
+      <span>Vollständige Bibel – Buch & Kapitel auswählen</span>
+    </div>
+    <span>powered by JSON-Daten</span>
+  </header>
+
+  <main>
+    <section class="controls">
+      <div class="controls-group">
+        <label for="testamentSelect">Testament</label>
+        <select id="testamentSelect">
+          <option value="all">Alle</option>
+          <option value="ot">Altes Testament</option>
+          <option value="nt">Neues Testament</option>
+        </select>
+      </div>
+
+      <div class="controls-group">
+        <label for="bookSelect">Buch</label>
+        <select id="bookSelect">
+          <option value="">– wählen –</option>
+        </select>
+      </div>
+
+      <div class="controls-group">
+        <label for="chapterSelect">Kapitel</label>
+        <select id="chapterSelect">
+          <option value="">– wählen –</option>
+        </select>
+      </div>
+
+      <div class="controls-group" style="flex:1; min-width: 220px;">
+        <label for="searchInput">Schnellsuche (Buch Kapitel:Vers)</label>
+        <input
+          id="searchInput"
+          type="text"
+          placeholder="z.B. Johannes 3:16 oder Gen 1"
+        />
+      </div>
+    </section>
+
+    <section class="content-card">
+      <div class="reference-header">
+        <h2 id="currentRef">Bitte ein Buch & Kapitel auswählen</h2>
+        <span id="translationInfo">Keine Daten geladen</span>
+      </div>
+      <div id="versesContainer"></div>
+      <div class="status" id="statusMessage"></div>
+    </section>
+  </main>
+
+  <footer>
+    Datenquelle: eigene JSON-Datei mit Bibeltext (z.B. Lutherbibel 1912 / KJV – Public Domain).
+  </footer>
+
+  <script>
+    // Globale Variable für die Bibeldaten
+    let bibleData = null;
+    let booksMeta = null; // Metadaten: Name, Kürzel, Testament etc.
+
+    const testamentSelect = document.getElementById('testamentSelect');
+    const bookSelect = document.getElementById('bookSelect');
+    const chapterSelect = document.getElementById('chapterSelect');
+    const versesContainer = document.getElementById('versesContainer');
+    const currentRef = document.getElementById('currentRef');
+    const translationInfo = document.getElementById('translationInfo');
+    const statusMessage = document.getElementById('statusMessage');
+    const searchInput = document.getElementById('searchInput');
+
+    // 1) Daten laden
+    async function loadBible() {
+      try {
+        statusMessage.textContent = 'Lade Bibeldaten...';
+        const res = await fetch('bible.json');
+        bibleData = await res.json();
+
+        // optionaler Meta-Block für Buchinfos
+        booksMeta = bibleData.__meta__?.books || null;
+        translationInfo.textContent =
+          bibleData.__meta__?.translation || 'Übersetzung: unbekannt';
+
+        populateBooks();
+        statusMessage.textContent = 'Daten geladen. Buch & Kapitel auswählen.';
+      } catch (err) {
+        console.error(err);
+        statusMessage.textContent =
+          'Fehler beim Laden der Bibel. Prüfe, ob die Datei bible.json vorhanden ist.';
+      }
+    }
+
+    // 2) Bücher in Dropdown schreiben (gefiltert nach Testament)
+    function populateBooks() {
+      const testamentFilter = testamentSelect.value; // all | ot | nt
+
+      // select reset
+      bookSelect.innerHTML = '<option value="">– wählen –</option>';
+      chapterSelect.innerHTML = '<option value="">– wählen –</option>';
+      versesContainer.innerHTML = '';
+      currentRef.textContent = 'Bitte ein Buch & Kapitel auswählen';
+
+      // bibleData enthält Bücher als Keys, z.B. "Gen", "Ex", "Joh"
+      Object.keys(bibleData)
+        .filter(key => key !== '__meta__')
+        .forEach(bookKey => {
+          const meta = booksMeta?.[bookKey];
+
+          // Testament filtern, falls Meta-Infos vorhanden
+          if (testamentFilter !== 'all' && meta) {
+            if (meta.testament !== testamentFilter) return;
+          }
+
+          const option = document.createElement('option');
+          option.value = bookKey;
+          option.textContent = meta?.name_de || meta?.name || bookKey;
+          bookSelect.appendChild(option);
+        });
+    }
+
+    // 3) Kapitel-Dropdown für gewähltes Buch
+    function populateChapters() {
+      const bookKey = bookSelect.value;
+      chapterSelect.innerHTML = '<option value="">– wählen –</option>';
+      versesContainer.innerHTML = '';
+
+      if (!bookKey || !bibleData[bookKey]) return;
+
+      const chapters = bibleData[bookKey];
+      Object.keys(chapters).forEach(chapterNumber => {
+        const opt = document.createElement('option');
+        opt.value = chapterNumber;
+        opt.textContent = chapterNumber;
+        chapterSelect.appendChild(opt);
+      });
+    }
+
+    // 4) Kapitel anzeigen
+    function renderChapter() {
+      const bookKey = bookSelect.value;
+      const chapter = chapterSelect.value;
+
+      if (!bookKey || !chapter || !bibleData[bookKey]?.[chapter]) {
+        versesContainer.innerHTML = '';
+        currentRef.textContent = 'Bitte ein Buch & Kapitel auswählen';
+        return;
+      }
+
+      const meta = booksMeta?.[bookKey];
+      const bookName = meta?.name_de || meta?.name || bookKey;
+      currentRef.textContent = `${bookName} ${chapter}`;
+
+      const verses = bibleData[bookKey][chapter];
+      versesContainer.innerHTML = '';
+
+      Object.keys(verses).forEach(verseNumber => {
+        const verseText = verses[verseNumber];
+        const p = document.createElement('p');
+        p.className = 'verse';
+        p.innerHTML =
+          `<span class="verse-number">${verseNumber}</span>${verseText}`;
+        versesContainer.appendChild(p);
+      });
+    }
+
+    // 5) Schnellsuche – sehr simpel:
+    // Eingabe z.B. "Joh 3:16" oder "Johannes 3:16" oder "Gen 1"
+    function handleQuickSearch(e) {
+      if (e.key !== 'Enter') return;
+
+      const input = searchInput.value.trim();
+      if (!input) return;
+
+      // Grob parsen: Split an Leerzeichen
+      // Beispiel: "Joh 3:16" -> ["Joh", "3:16"]
+      const parts = input.split(/\s+/);
+      if (parts.length < 2) {
+        statusMessage.textContent =
+          'Format: Buch Kapitel oder Buch Kapitel:Vers (z.B. "Joh 3:16").';
+        return;
+      }
+
+      const bookPart = parts[0];
+      const chapterVersePart = parts[1];
+
+      // Mapping Versuch: anhand Meta die passenden Keys finden
+      let matchedKey = null;
+      if (booksMeta) {
+        for (const [key, meta] of Object.entries(booksMeta)) {
+          const aliases = [
+            key.toLowerCase(),
+            meta.name?.toLowerCase(),
+            meta.name_de?.toLowerCase(),
+            ...(meta.aliases || []).map(a => a.toLowerCase())
+          ].filter(Boolean);
+
+          if (aliases.some(a => a.startsWith(bookPart.toLowerCase()))) {
+            matchedKey = key;
+            break;
+          }
+        }
+      }
+
+      if (!matchedKey) {
+        statusMessage.textContent =
+          'Buch nicht gefunden. Prüfe Schreibweise oder nutze die Dropdowns.';
+        return;
+      }
+
+      const [chapter, verse] = chapterVersePart.split(':');
+      if (!chapter) {
+        statusMessage.textContent = 'Kapitel nicht erkannt.';
+        return;
+      }
+
+      // UI aktualisieren
+      bookSelect.value = matchedKey;
+      populateChapters();
+      chapterSelect.value = chapter;
+      renderChapter();
+
+      // Wenn Vers angegeben, zu diesem Vers scrollen
+      if (verse) {
+        const el = versesContainer.querySelector(
+          `.verse .verse-number:nth-child(1)`
+        );
+        // Einfacher Ansatz: durchgehen
+        const nodes = versesContainer.querySelectorAll('.verse');
+        nodes.forEach(node => {
+          const numSpan = node.querySelector('.verse-number');
+          if (numSpan && numSpan.textContent === verse) {
+            node.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        });
+      }
+    }
+
+    // Event-Listener
+    testamentSelect.addEventListener('change', populateBooks);
+    bookSelect.addEventListener('change', populateChapters);
+    chapterSelect.addEventListener('change', renderChapter);
+    searchInput.addEventListener('keydown', handleQuickSearch);
+
+    // Initialer Load
+    loadBible();
+  </script>
+</body>
+</html>
